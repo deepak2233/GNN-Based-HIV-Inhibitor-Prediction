@@ -1,0 +1,5 @@
+*.npz binary
+*.woff2 binary
+*.csv text eol=lf
+web/release/** linguist-generated=true
+web/public/atlas.json linguist-generated=true
