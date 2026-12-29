@@ -1,0 +1,28 @@
+{
+  "argv": [
+    "main.py",
+    "--run",
+    "runs/replay"
+  ],
+  "files": {
+    "pipeline/ablate.py": "aa42a25ccd07e9b0e3d26e5081fc02ebe763a5066de5fa2f862d1e051d12fb5b",
+    "pipeline/audit_legacy.py": "da643ba0a337561981f308342df10677d3120f574ed3bc134bf3bf1d527031e1",
+    "pipeline/data.py": "85b790231e1edae562409cceb4606c9834ecc38df2a861931cfeadfcf16d7388",
+    "pipeline/fit.py": "5483a65a9766b4c1712891e590c4bf4c9b7971ef54a1a81a08e48289661e2288",
+    "pipeline/generate.py": "1d508fe52fca1aa6448d275a87693837198b928a0f0b863f63777695905e23ae",
+    "pipeline/release.py": "5435e2e8bf45974c07303acf30751e5ba9be70824cb616a33de00870bca2b438",
+    "pipeline/site.py": "1a1bca01955f39b2f0d7b7629a136fb5831bdee9c641ac65c1199ec136e95577",
+    "web/engine/chem.py": "4eb81b701dd427f3dc7b3a167524f2e75ce0b5599131a889791a0854915b8c8b",
+    "web/engine/runtime.py": "fe579cad9b8934fa8eeb0408ab311a7701e6b02b1c5a275036dfe4b7d364ca2b",
+    "web/engine/view.py": "9411b87a97048a5e92acb32be1e4f577c970a340e85794cb63e3c7000208fe2d"
+  },
+  "python": "3.12.16",
+  "versions": {
+    "numpy": "2.3.5",
+    "rdkit": "2026.9.3",
+    "scikit-learn": "1.8.0",
+    "scipy": "1.17.0",
+    "selfies": "2.2.0",
+    "torch": "2.8.0+cpu"
+  }
+}

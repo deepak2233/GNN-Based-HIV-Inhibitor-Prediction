@@ -20,8 +20,11 @@ def build(root):
     for name, s in EXAMPLES.items():
         row = engine.score(s)
         examples[name] = dict(**row, structure=describe(row["smiles"], True))
+    diagnostics = json.loads(Path("docs/generation.json").read_text())
+    if diagnostics["release"] != engine.meta["id"]:
+        raise ValueError("refresh the structural profile for the selected release")
     text = json.dumps(
-        dict(examples=examples, report=engine.report),
+        dict(examples=examples, report=engine.report, diagnostics=diagnostics),
         allow_nan=False,
         separators=(",", ":"),
     )

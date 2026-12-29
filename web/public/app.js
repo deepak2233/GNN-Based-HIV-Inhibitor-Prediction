@@ -358,7 +358,7 @@ async function init() {
     $("examples").append(button);
   }
   text("version", "Release " + state.id);
-  benchmark(state);
+  benchmark(state, data.diagnostics);
   result(examples.Caffeine);
   route();
   window.addEventListener("hashchange", route);

@@ -1,0 +1,20 @@
+{
+  "release": "433f163b71a7",
+  "environment": "local CPU, warm TestClient, sequential, no network",
+  "warmup": 5,
+  "requests": 50,
+  "measurements": {
+    "single_3d": {
+      "p50_ms": 11.99,
+      "p95_ms": 16.22
+    },
+    "batch_32": {
+      "p50_ms": 45.57,
+      "p95_ms": 63.52
+    },
+    "generator_12": {
+      "p50_ms": 28.97,
+      "p95_ms": 40.39
+    }
+  }
+}

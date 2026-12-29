@@ -163,6 +163,8 @@ def test_artifacts_and_snapshot(tmp_path):
     assert eng.report["audit"]["source_sha256"] == sha("data/raw_data/HIV_data.csv")
     atlas = json.loads(Path("web/public/atlas.json").read_text())
     assert eng.report == atlas["report"]
+    assert atlas["diagnostics"]["release"] == eng.meta["id"]
+    assert atlas["diagnostics"]["generated"]["n"] == eng.report["generation"]["unique"]
     for r in atlas["examples"].values():
         current = eng.score(r["smiles"])
         for name, score in current["scores"].items():

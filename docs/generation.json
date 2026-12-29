@@ -1,0 +1,45 @@
+{
+  "release": "433f163b71a7",
+  "seed": 2026,
+  "generated": {
+    "n": 498,
+    "distinct_scaffolds": 340,
+    "pairwise_diversity": 0.9184977534383569,
+    "acyclic_fraction": 0.18674698795180722,
+    "large_ring_fraction": 0.21084337349397592
+  },
+  "reference": {
+    "n": 498,
+    "distinct_scaffolds": 389,
+    "pairwise_diversity": 0.9036565371058372,
+    "acyclic_fraction": 0.06224899598393574,
+    "large_ring_fraction": 0.018072289156626505
+  },
+  "properties": {
+    "heavy_atoms": {
+      "generated_median": 17.0,
+      "reference_median": 22.0,
+      "wasserstein_1": 5.532128514056224
+    },
+    "molecular_weight": {
+      "generated_median": 244.29249999999996,
+      "reference_median": 313.7655,
+      "wasserstein_1": 73.19543775100406
+    },
+    "crippen_logp": {
+      "generated_median": 1.96205,
+      "reference_median": 2.893290000000001,
+      "wasserstein_1": 0.8439998795180729
+    },
+    "rings": {
+      "generated_median": 1.0,
+      "reference_median": 3.0,
+      "wasserstein_1": 1.3032128514056227
+    },
+    "largest_ring": {
+      "generated_median": 6.0,
+      "reference_median": 6.0,
+      "wasserstein_1": 1.9136546184738956
+    }
+  }
+}
