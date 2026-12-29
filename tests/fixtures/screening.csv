@@ -1,0 +1,6 @@
+case,smiles
+"Caffeine, example",Cn1c(=O)c2c(ncn2C)n(C)c1=O
+Ethanol,CCO
+Two fragments,CC.O
+Unclosed ring,C1CC
+Ethanol reversed,OCC
