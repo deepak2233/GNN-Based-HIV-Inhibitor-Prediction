@@ -1,0 +1,21 @@
+{
+  "train": {
+    "n": 37128,
+    "positive": 1278,
+    "unparsed": 5,
+    "unique": 37123,
+    "scaffolds": 17502
+  },
+  "test": {
+    "n": 3999,
+    "positive": 165,
+    "unparsed": 2,
+    "unique": 3997,
+    "scaffolds": 2172
+  },
+  "shared_strings": 0,
+  "shared_canonical": 0,
+  "shared_scaffolds": 592,
+  "test_rows_with_seen_scaffold": 2154,
+  "same_plot": true
+}

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MolGraph | HIV screening research</title>
+    <meta
+      name="description"
+      content="Explore molecular graphs, compare held-out screening results and sample structures from a SELFIES model. Research only."
+    />
+    <link rel="icon" href="/mark.svg" />
+    <link rel="preload" href="/dm-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap head">
+        <a class="brand" href="#predict"
+          ><img width="35" height="35" src="/mark.svg" alt="" />MolGraph</a
+        >
+        <nav aria-label="Workspace">
+          <a href="#predict"><i data-icon="atom"></i>Predict</a
+          ><a href="#generate"><i data-icon="star"></i>Generate</a
+          ><a href="#batch"><i data-icon="rows"></i>Batch</a
+          ><a href="#benchmark"><i data-icon="graph"></i>Benchmark</a>
+        </nav>
+        <a
+          class="source"
+          href="https://github.com/deepak2233/GNN-Based-HIV-Inhibitor-Prediction"
+          target="_blank"
+          rel="noopener"
+          ><i data-icon="github"></i>GitHub<i data-icon="arrow"></i
+        ></a>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="title">
+        <div>
+          <div class="overline"><b></b> DTP AIDS ANTIVIRAL SCREEN</div>
+          <h1 id="heading">Molecule screening</h1>
+        </div>
+        <div class="status">
+          <span id="status">Loading release</span><span class="sep"></span>Research use only
+        </div>
+      </div>
+      <div role="alert" id="alert" hidden></div>
+      <noscript>JavaScript is required for interactive screening.</noscript>
+      <section id="predict">
+        <form class="entry panel" id="single">
+          <div class="flex">
+            <label for="smi">SMILES input</label>
+            <div id="examples"><span>Try an example</span></div>
+          </div>
+          <div class="inputline">
+            <div class="input">
+              <i data-icon="flask"></i
+              ><input
+                id="smi"
+                autocomplete="off"
+                maxlength="512"
+                spellcheck="false"
+                placeholder="Enter one SMILES string"
+                required
+              /><button
+                class="icon"
+                id="clear"
+                type="button"
+                title="Clear input"
+                aria-label="Clear input"
+              >
+                <i data-icon="close"></i>
+              </button>
+            </div>
+            <button class="primary" id="analyze">Analyze molecule <i data-icon="right"></i></button>
+          </div>
+        </form>
+        <div id="result" hidden>
+          <div class="columns">
+            <div id="viewer">
+              <div class="canvas-wrap">
+                <canvas
+                  tabindex="0"
+                  aria-label="3D molecular structure. Drag or use the arrow keys to rotate."
+                ></canvas
+                ><img hidden id="flat" alt="2D structure diagram" />
+              </div>
+              <div class="view-top">
+                <div>
+                  <h2 id="compound"></h2>
+                  <span id="formula"></span>
+                </div>
+                <div class="toggle">
+                  <button id="spatial" aria-pressed="true">3D</button
+                  ><button id="two" aria-pressed="false">2D</button>
+                </div>
+              </div>
+              <div class="view-bottom">
+                <div class="legend" id="legend"></div>
+                <div class="tools">
+                  <button
+                    id="spin"
+                    class="icon"
+                    title="Toggle automatic rotation"
+                    aria-label="Toggle automatic rotation"
+                    aria-pressed="false"
+                  >
+                    <i data-icon="rotate"></i></button
+                  ><button id="reset" class="icon" title="Reset view" aria-label="Reset view">
+                    <i data-icon="reset"></i></button
+                  ><button id="expand" class="icon" title="Full screen" aria-label="Full screen">
+                    <i data-icon="expand"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <article class="panel score" aria-live="polite" id="score"></article>
+          </div>
+          <div class="panel descriptors" id="descriptors"></div>
+          <div class="note">
+            <i data-icon="info"></i
+            ><span
+              >Scores refer to the historical screen. A low score cannot rule out activity. The 3D view
+              shows one computed conformer.</span
+            ><a href="#benchmark">View test results <i data-icon="right"></i></a>
+          </div>
+        </div>
+      </section>
+      <section id="generate" hidden>
+        <div class="panel intro">
+          <div>
+            <h2>Generate molecular structures</h2>
+            <p>
+              Sample an unconditional SELFIES model trained on unlabeled structures. Each run attempts 12
+              draws and keeps unique structures that pass the chemistry checks.
+            </p>
+          </div>
+          <form id="sample">
+            <label for="seed"
+              >Random seed<input
+                type="number"
+                min="0"
+                max="2147483647"
+                value="42"
+                id="seed"
+                required /></label
+            ><button class="primary"><i data-icon="star"></i> Generate</button>
+          </form>
+        </div>
+        <div class="notice">
+          Generated structures are unverified. “Unseen” means absent from this training split. It says
+          nothing about activity, safety, feasibility or global novelty. See Benchmark for the
+          differences in ring size and molecular weight.
+        </div>
+        <div id="draws" aria-live="polite"></div>
+      </section>
+      <section id="batch" hidden>
+        <form class="panel batch-form" id="multi">
+          <h2>Batch screening</h2>
+          <p>
+            Paste one SMILES per line or import a UTF-8 CSV with a <code>smiles</code> column. Up to 32
+            rows and 512 characters per row.
+          </p>
+          <textarea
+            aria-label="SMILES list"
+            id="lines"
+            spellcheck="false"
+            rows="7"
+            placeholder="One molecule per line"
+            required
+          ></textarea>
+          <div class="flex">
+            <div class="batch-actions">
+              <label for="file" class="button"><i data-icon="upload"></i> Import CSV</label
+              ><input type="file" id="file" accept=".csv,text/csv" class="visually-hidden" /><button
+                id="fill"
+                type="button"
+              >
+                Load examples
+              </button>
+            </div>
+            <button class="primary">Analyze batch <i data-icon="right"></i></button>
+          </div>
+        </form>
+        <div id="batch-results" aria-live="polite"></div>
+      </section>
+      <section id="benchmark" hidden></section>
+    </main>
+    <footer class="wrap">
+      <span>MolGraph &nbsp; / &nbsp; <span id="version"></span></span
+      ><span>Use public examples only. Submitted structures are sent to the research API.</span>
+    </footer>
+  </body>
+</html>

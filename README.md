@@ -1,597 +1,189 @@
-# 🧬 GNN-Based HIV Inhibitor Prediction
+<h1 align="center"><img src="web/public/mark.svg" width="34" height="34" alt="" align="absmiddle"> MolGraph</h1>
 
-A **Graph Neural Network** pipeline for predicting HIV inhibitor activity from molecular structures. Built with **PyTorch Geometric**, featuring three progressively advanced GNN architectures, an optimized training pipeline, and a premium **Streamlit** web app for interactive drug discovery.
+<p align="center">
+  <strong>HIV screening research with molecular fingerprints and graph neural networks</strong><br>
+  Compare predictions, inspect molecular structures and explore a separate SELFIES generator.
+</p>
 
----
+<p align="center">
+  <a href="https://molgraph-screen.vercel.app/"><strong>Open the web app</strong></a> &nbsp;·&nbsp;
+  <a href="#test-cases">Try the test cases</a> &nbsp;·&nbsp;
+  <a href="#measured-results">See results</a> &nbsp;·&nbsp;
+  <a href="#run-locally">Run locally</a> &nbsp;·&nbsp;
+  <a href="docs/ARCHITECTURE.md">Architecture</a>
+</p>
 
-## Table of Contents
+[![MolGraph showing caffeine in 3D alongside the Morgan and graph model scores, decision thresholds and molecular properties](docs/screenshots/predict.png)](https://molgraph-screen.vercel.app/#predict)
 
-- [Project Overview](#project-overview)
-- [End-to-End Architecture Flow](#end-to-end-architecture-flow)
-- [GNN Model Architectures](#gnn-model-architectures)
-- [Project Structure](#project-structure)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Training Pipeline](#training-pipeline)
-- [Streamlit Web App](#streamlit-web-app)
-- [Dataset](#dataset)
-- [Results & Metrics](#results--metrics)
-- [Optimization Techniques](#optimization-techniques)
-- [Tech Stack](#tech-stack)
+**Does a graph neural network beat a fingerprint model on unseen molecular scaffolds?** On this split, Morgan fingerprints with logistic regression reached **0.298 average precision** on the held-out test set. The bond-aware GNN reached **0.136**. The app shows both scores and explains when it withholds a decision.
 
----
+> [!IMPORTANT]
+> **Research use only.** MolGraph estimates a historical DTP HIV screen label. The primary model missed 78 of 108 positives at its fixed threshold. Scores cannot establish activity in a new experiment, clinical benefit or safety. Use only public, non-confidential inputs on the hosted app.
 
-## Project Overview
+## Explore the workspace
 
-The **DTP AIDS Antiviral Screen** dataset contains ~41,000 molecules screened for HIV inhibition activity. This project builds GNN classifiers that learn directly from molecular graph structure to predict whether a compound is **HIV Active** or **Inactive**.
+Open [Predict](https://molgraph-screen.vercel.app/#predict) and choose **Caffeine**. Drag the molecule to rotate the computed conformer, switch to **2D** to inspect bonds, then compare the two scores against their respective thresholds.
 
-```
-🎯 Goal: Given a molecule (SMILES string) → Predict HIV inhibitor activity (Active / Inactive)
-```
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="https://molgraph-screen.vercel.app/#generate"><strong>Generate</strong></a>
+      <p>Reuse a seed to reproduce a sample. Inspect the 2D structures and export them as CSV.</p>
+      <a href="docs/screenshots/generate.png"><img src="docs/screenshots/generate.png" alt="Seed 42 produces a gallery of structures with training match flags and a CSV export"></a>
+    </td>
+    <td width="50%" valign="top">
+      <a href="https://molgraph-screen.vercel.app/#batch"><strong>Batch</strong></a>
+      <p>Import up to 32 rows. Inspect scores and errors in the same order as the input.</p>
+      <a href="docs/screenshots/batch.png"><img src="docs/screenshots/batch.png" alt="Five-row CSV with three scored rows and two explicit validation errors"></a>
+    </td>
+  </tr>
+</table>
 
-### Key Challenges
-- **Severe class imbalance**: Only ~3.5% of molecules are active (ratio 1:26)
-- **Graph-structured data**: Molecules are not vectors — they are graphs with atoms (nodes) and bonds (edges)
-- **Small active class**: Must maximize recall without destroying precision
+## Test cases
 
----
+[Download the sample CSV](https://raw.githubusercontent.com/deepak2233/GNN-Based-HIV-Inhibitor-Prediction/main/tests/fixtures/screening.csv) or [view its five rows](tests/fixtures/screening.csv). In [Batch](https://molgraph-screen.vercel.app/#batch), select **Import CSV**, then **Analyze batch**. Expect **5 rows · 2 errors**. Select **Export CSV** and compare the results below.
 
-## End-to-End Architecture Flow
+| Case | Input or action | Expected result |
+|---|---|---|
+| Reference molecule | Row 1, caffeine | The scores match the Predict view. This release displays 1.79% for Morgan and 2.35% for the GNN. |
+| Equivalent inputs | Rows 2 and 5, `CCO` and `OCC` | Both normalize to `CCO` and receive identical scores. Both rows remain in the export. |
+| Multiple fragments | Row 3, `CC.O` | The app explains that mixtures and salts are outside scope. Both score fields stay empty. |
+| Invalid syntax | Row 4, `C1CC` | The app reports `Invalid SMILES` and still scores row 5. |
+| Repeatable generation | Run [Generate](https://molgraph-screen.vercel.app/#generate) twice with seed `42` | Each run makes 12 attempts. The exported structures appear in the same order for this release. |
+| Input limits | Submit 32 rows, then 33 | The first batch runs. The UI blocks the second and the API returns HTTP 422 if called directly. |
 
-### High-Level Pipeline
+The [browser tests](tests/browser_smoke.py) use this same file at 1,440 and 390 px. The [API tests](tests/test_api_contract.py) also cover the 24 KiB boundary, seed limits, busy responses and recovery after an inference failure. The [pipeline tests](tests/test_pipeline.py) cover data isolation, model parity, corrupt artifacts, abstention and reproducibility.
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                        END-TO-END PIPELINE                              │
-└─────────────────────────────────────────────────────────────────────────┘
+## Measured results
 
-  ┌──────────┐     ┌──────────────┐     ┌─────────────┐     ┌──────────┐
-  │  SMILES  │────▶│  Molecule    │────▶│  Graph      │────▶│  GNN     │
-  │  String  │     │  Parsing     │     │  Features   │     │  Model   │
-  └──────────┘     └──────────────┘     └─────────────┘     └────┬─────┘
-                                                                  │
-       ┌──────────────────────────────────────────────────────────┘
-       ▼
-  ┌──────────┐     ┌──────────────┐     ┌─────────────┐
-  │  Raw     │────▶│  Sigmoid     │────▶│  Active /   │
-  │  Logit   │     │  Threshold   │     │  Inactive   │
-  └──────────┘     └──────────────┘     └─────────────┘
-```
+The training pipeline chose the primary model by **validation average precision (AP)** before evaluating the test set. The [interactive benchmark](https://molgraph-screen.vercel.app/#benchmark) shows the precision–recall curves and lets you download the report.
 
-### Detailed Data Flow
+| Model | Validation AP | Test AP | ROC AUC | Precision | Recall | F1 | Brier |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Morgan + logistic regression** | **0.284** | **0.298** | **0.779** | 0.484 | 0.278 | 0.353 | 0.0226 |
+| Bond-aware GNN | 0.222 | 0.136 | 0.707 | 0.400 | 0.093 | 0.150 | 0.0253 |
 
-```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[![Benchmark showing the precision–recall curves, base rate and metrics for both models on the held-out test set](docs/screenshots/benchmark.png)](https://molgraph-screen.vercel.app/#benchmark)
 
-  STEP 1: RAW DATA
-  ━━━━━━━━━━━━━━━━
-  HIV_data.csv (41,127 molecules)
-       │
-       ▼
-  ┌─────────────────────────────┐
-  │  Train/Test Split (80/20)   │
-  │  HIV_train.csv (32,901)     │
-  │  HIV_test.csv  (8,238)      │
-  └─────────────┬───────────────┘
-                │
-                ▼
-  STEP 2: MOLECULE → GRAPH CONVERSION (dataset_featurizer.py)
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  
-  SMILES: "CC(=O)OC1=CC=CC=C1C(=O)O"
-       │
-       ▼ RDKit parsing
-  ┌─────────────────────────────────────────────┐
-  │              Molecular Graph                │
-  │                                             │
-  │    C ── C ── O          Node Features (9):  │
-  │    ‖         │          ┌─────────────────┐ │
-  │    O    ┌────┴────┐     │ Atomic Number   │ │
-  │         │         │     │ Degree          │ │
-  │    C == C    C == C     │ Formal Charge   │ │
-  │    │         │          │ Hybridization   │ │
-  │    C == C    C ── C     │ Is Aromatic     │ │
-  │         │    ‖          │ Total H Count   │ │
-  │         └────┘   O     │ Radical e⁻      │ │
-  │              │          │ Is In Ring       │ │
-  │              O ── H     │ Chirality Tag   │ │
-  │                         └─────────────────┘ │
-  │         Edge Features (2):                  │
-  │         ┌─────────────────┐                 │
-  │         │ Bond Type       │                 │
-  │         │ Ring Membership │                 │
-  │         └─────────────────┘                 │
-  └─────────────────────┬───────────────────────┘
-                        │
-                        ▼
-  STEP 3: PyG Data Object
-  ━━━━━━━━━━━━━━━━━━━━━━━
-  ┌───────────────────────────────────────┐
-  │  Data(                                │
-  │    x         = [N_atoms, 9]   float   │  ◀── Node feature matrix
-  │    edge_index= [2, N_bonds*2] long    │  ◀── Adjacency (bidirectional)
-  │    edge_attr = [N_bonds*2, 2] float   │  ◀── Edge feature matrix
-  │    y         = [1]            int     │  ◀── Label (0 or 1)
-  │    batch     = [N_atoms]      long    │  ◀── Graph membership
-  │  )                                    │
-  └───────────────────┬───────────────────┘
-                      │
-                      ▼
-  STEP 4: GNN FORWARD PASS (see Model Architectures below)
-  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  [N_atoms, 9] ──▶ GNN Layers ──▶ Pooling ──▶ MLP ──▶ [1] logit
-                      │
-                      ▼
-  STEP 5: PREDICTION
-  ━━━━━━━━━━━━━━━━━━
-  logit ──▶ σ(logit) = probability ──▶ threshold (0.5) ──▶ Active/Inactive
+Of 3,948 test structures, 108 were positive (2.74%). The paired 95% scaffold bootstrap interval for the AP difference, Morgan minus GNN, was +0.049 to +0.270. This comparison covers one curated split with no external cohort.
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-```
+<details>
+<summary><strong>Data audit, decision counts and coverage</strong></summary>
 
----
+The [raw CSV](data/raw_data/HIV_data.csv) contains 41,127 records and 1,443 positives. Curation excluded 3,993 records, including 308 positives. The remaining 37,134 structures share no scaffold groups across partitions. The filtering and split differ from the official OGB protocol. See the [code and population audit](docs/REVIEW.md).
 
-## GNN Model Architectures
+| Partition | Structures | Positive | Scaffold groups | Purpose |
+|---|---:|---:|---:|---|
+| Train | 26,569 | 792 | 12,112 | Fit both classifiers and the independent generator |
+| Validation | 3,449 | 129 | 1,686 | Choose checkpoint, model, cutoff and similarity rule |
+| Calibration | 3,168 | 106 | 1,755 | Fit score transforms |
+| Test | 3,948 | 108 | 1,682 | Evaluate the frozen release |
 
-### Architecture Comparison
+At the primary cutoff of 0.21269, the model found 30 positives and produced 32 false alarms. The service withholds decisions on 200 low-similarity structures, including three positives. It identifies exact training matches separately.
 
-```
-┌───────────────────────────────────────────────────────────────────────┐
-│                    MODEL ARCHITECTURE COMPARISON                      │
-├───────────────┬───────────────────┬───────────────────────────────────┤
-│    GNN1       │      GNN2         │           GNN3                    │
-│  (Baseline)   │  (GIN+Trans)      │     (Edge-Aware)                  │
-├───────────────┼───────────────────┼───────────────────────────────────┤
-│               │  ┌─────────────┐  │  ┌─────────────┐                 │
-│               │  │   GINConv   │  │  │   GINConv   │                 │
-│               │  │  + BatchNorm│  │  │  + BatchNorm│                 │
-│               │  │  + ReLU     │  │  │  + ReLU     │                 │
-│               │  └──────┬──────┘  │  └──────┬──────┘                 │
-│               │         │         │         │                         │
-│               │  ┌──────▼──────┐  │  ┌──────▼──────┐                 │
-│               │  │ Transformer │  │  │ Transformer │                 │
-│               │  │   Conv      │  │  │   Conv      │                 │
-│               │  │  + BatchNorm│  │  │  + BatchNorm│                 │
-│               │  │  + Reduce   │  │  │  + Reduce   │                 │
-│               │  └──────┬──────┘  │  └──────┬──────┘                 │
-│               │         │         │         │                         │
-│  ┌─────────┐  │  ┌──────▼──────┐  │  ┌──────▼──────┐                 │
-│  │GAT(3h)  │  │  │  GAT(3h)   │  │  │GAT(3h)     │                 │
-│  │+BN+ReLU │  │  │  +BN+ReLU  │  │  │+edge_attr  │  ◀── uses bond  │
-│  │TopK(0.8)│  │  │  TopK(0.8) │  │  │+BN+ReLU    │      features   │
-│  │→ pool x1│  │  │  → pool x1 │  │  │TopK(0.8)   │                 │
-│  ├─────────┤  │  ├────────────┤  │  │→ pool x1   │                 │
-│  │GAT(3h)  │  │  │  GAT(3h)   │  │  ├────────────┤                 │
-│  │+BN+ReLU │  │  │  +BN+ReLU  │  │  │GAT(3h)     │                 │
-│  │TopK(0.5)│  │  │  TopK(0.5) │  │  │+edge_attr  │                 │
-│  │→ pool x2│  │  │  → pool x2 │  │  │+BN+ReLU    │                 │
-│  ├─────────┤  │  ├────────────┤  │  │TopK(0.5)   │                 │
-│  │GAT(3h)  │  │  │  GAT(3h)   │  │  │→ pool x2   │                 │
-│  │+BN+ReLU │  │  │  +BN+ReLU  │  │  ├────────────┤                 │
-│  │TopK(0.3)│  │  │  TopK(0.3) │  │  │GAT(3h)     │                 │
-│  │→ pool x3│  │  │  → pool x3 │  │  │+edge_attr  │                 │
-│  └────┬────┘  │  └──────┬─────┘  │  │+BN+ReLU    │                 │
-│       │       │         │        │  │TopK(0.3)   │                 │
-│       ▼       │         ▼        │  │→ pool x3   │                 │
-│  [x1;x2;x3]  │    [x1;x2;x3]   │  └──────┬─────┘                 │
-│  concat       │    concat        │         ▼                         │
-│       │       │         │        │    [x1;x2;x3]                     │
-│       ▼       │         ▼        │    concat                         │
-│  ┌─────────┐  │  ┌────────────┐  │         │                         │
-│  │MLP(512) │  │  │ MLP(512)   │  │         ▼                         │
-│  │+BN+ReLU │  │  │ +BN+ReLU   │  │  ┌────────────┐                  │
-│  │Dropout  │  │  │ Dropout    │  │  │ MLP(512)   │                  │
-│  │→ 1 logit│  │  │ → 1 logit  │  │  │ +BN+ReLU   │                  │
-│  └─────────┘  │  └────────────┘  │  │ Dropout    │                  │
-│               │                  │  │ → 1 logit  │                  │
-│               │                  │  └────────────┘                  │
-└───────────────┴──────────────────┴───────────────────────────────────┘
-```
+| Evaluation | True positives | False positives | False negatives | True negatives |
+|---|---:|---:|---:|---:|
+| All 3,948 rows | 30 | 32 | 78 | 3,808 |
+| 3,748 decisions after abstention | 30 | 30 | 75 | 3,613 |
 
-### GNN1 — Baseline GAT
-Uses **Graph Attention Networks** with multi-head attention (3 heads) to weigh neighbor atoms. Simple but effective baseline.
+The [five-epoch comparison of the original GNNs](docs/ablation.json) used validation data only.
 
-### GNN2 — GIN + Transformer + GAT
-Adds **GINConv** (Graph Isomorphism Network) for WL-test expressiveness — provably as powerful as the Weisfeiler-Leman graph isomorphism test. **TransformerConv** captures long-range atomic dependencies beyond local neighborhoods.
+</details>
 
-### GNN3 — Edge-Aware GIN + Transformer + GAT (Best)
-Same as GNN2 but passes **edge attributes** (bond type, ring membership) through the GAT attention mechanism. Allows the model to weight neighbor contributions differently based on bond chemistry (single vs double vs aromatic).
+<details>
+<summary><strong>Generator evaluation and limitations</strong></summary>
 
-### Key Design Decisions
+A GRU learned SELFIES sequences from 23,017 eligible training structures without activity labels. With seed `2026`, 512 attempts yielded 498 distinct accepted structures. Two exceeded the length limit, seven fell outside the generator scope and five failed decoding or chemistry checks. None exactly matched a classifier training structure.
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  Multi-Scale Pooling (JK-Net Style)                                 │
-│                                                                     │
-│  Pool at 3 different levels → Capture local + global structure      │
-│                                                                     │
-│  Layer 1 (TopK 0.8) ─── x1 ──┐                                    │
-│  Layer 2 (TopK 0.5) ─── x2 ──┼── CONCAT ──▶ [x1; x2; x3]         │
-│  Layer 3 (TopK 0.3) ─── x3 ──┘     (preserves multi-scale info)   │
-│                                                                     │
-│  Each xi = GlobalMeanPool(node features at that depth)              │
-└─────────────────────────────────────────────────────────────────────┘
-```
+Generated structures had a lower median mass. Rings with more than eight atoms occurred in 21.1% of generated structures and 1.8% of an equal-sized training sample. Absence from the training set cannot establish novelty, feasibility or activity. See the [distribution analysis](docs/RESEARCH.md#e-evaluate-generation-as-a-distribution) and [raw diagnostics](docs/generation.json).
 
----
+</details>
 
-## Project Structure
+## Run locally
 
-```
-GNN-Based-HIV-Molecules-Classification/
-│
-├── model/                          # GNN architectures
-│   ├── GNN1.py                     #   Baseline GAT
-│   ├── GNN2.py                     #   GIN + Transformer + GAT
-│   └── GNN3.py                     #   Edge-aware GIN + Transformer + GAT
-│
-├── data/
-│   ├── raw_data/
-│   │   └── HIV_data.csv            # Full dataset (41,127 molecules)
-│   └── split_data/
-│       ├── HIV_train.csv           # Training set
-│       ├── HIV_test.csv            # Test set
-│       ├── HIV_train_oversampled.csv
-│       └── processed/             # Cached PyG Data objects (.pt files)
-│
-├── outputs/                        # Training outputs
-│   ├── GNN1/
-│   │   ├── best_model.pth          #   Best model checkpoint
-│   │   └── confusion_matrix.png    #   Performance visualization
-│   ├── GNN2/
-│   └── GNN3/
-│
-├── app.py                          # Streamlit web application
-├── main.py                         # Training pipeline (primary)
-├── train.py                        # Legacy training script
-├── train_optimization.py           # Optuna hyperparameter optimization
-├── inference.py                    # Standalone inference script
-├── dataset_featurizer.py           # SMILES → PyG graph converter
-├── utils.py                        # Metrics, plotting, checkpointing
-├── config.py                       # Hyperparameter search space
-├── oversample_data.py              # Data oversampling utility
-├── requirements.txt                # Python dependencies
-└── packages.txt                    # System dependencies
-```
-
----
-
-## Installation
-
-### Prerequisites
-- Python 3.8+
-- pip
-
-### Setup
+The repository includes the trained release. Start the app from the repository root with **Python 3.12**. On Windows PowerShell, replace the activation line with `.venv\Scripts\Activate.ps1`.
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/GNN-Based-HIV-Molecules-Classification.git
-cd GNN-Based-HIV-Molecules-Classification
-
-# Install dependencies
-pip install -r requirements.txt
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r web/requirements.txt uvicorn==0.52.1
+python app.py
 ```
 
-### System Dependencies (for molecule visualization)
+Open [localhost](http://127.0.0.1:8000). To check the API, run these commands in a second terminal. The second response contains two matching predictions and a `multiple_fragments` error at index 1.
 
 ```bash
-# Ubuntu/Debian
-sudo apt-get install libcairo2-dev libxrender1
-
-# macOS
-brew install cairo
+curl http://127.0.0.1:8000/api/lab
+curl --request POST http://127.0.0.1:8000/api/lab \
+  --header 'Content-Type: application/json' \
+  --data '{"op":"predict","smiles":["CCO","CC.O","OCC"]}'
 ```
 
----
+For offline JSON Lines output, activate the same environment and run `printf 'CCO\nCC.O\nOCC\n' | python inference.py`. See the [API contract](docs/ARCHITECTURE.md#api-contract) for request schemas, coverage rules and error codes.
 
-## Usage
+## Verify the release
 
-### Training
+The commands below use the Linux CPU build of PyTorch. On other platforms, use a compatible PyTorch 2.8.0 build. Run them in the active environment from the repository root.
 
 ```bash
-# Train GNN1 (Baseline)
-python3 main.py --mode train --model_type GNN1 --epochs 100
-
-# Train GNN2 (GIN + Transformer)
-python3 main.py --mode train --model_type GNN2 --epochs 100
-
-# Train GNN3 (Edge-Aware — Best)
-python3 main.py --mode train --model_type GNN3 --epochs 100
-
-# Quick verification run (small subset)
-python3 main.py --mode train --model_type GNN1 --quick_test
-
-# Custom hyperparameters
-python3 main.py --mode train --model_type GNN3 \
-    --epochs 150 --batch_size 64 --lr 0.0005 \
-    --patience 20 --embedding_size 512
+python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+python -m pip install -r requirements.txt ruff==0.17.8 playwright==1.62.0
+python -m playwright install chromium
+ruff check .
+python -m pytest -q
+python tests/browser_smoke.py
 ```
 
-### Testing
+To reproduce the [CI data checks](.github/workflows/research.yml), choose a fresh output directory. These commands rebuild the partitions and compare them with the packaged release.
 
 ```bash
-# Evaluate a trained model
-python3 main.py --mode test --model_type GNN1
-
-# Standalone inference
-python3 inference.py --model_type GNN3 --weights outputs/GNN3/best_model.pth
+python -m pipeline.data --out runs/check/split
+python -m pipeline.verify --data runs/check/split
 ```
 
-### Hyperparameter Optimization
+Refresh all four README images with `python tests/browser_smoke.py --screenshots`. The screenshots come from the local app running the checked-in release. The default browser test leaves the images unchanged.
+
+<details>
+<summary><strong>Train from the raw CSV and reproduce the experiments</strong></summary>
 
 ```bash
-# Optuna-based optimization (30 trials)
-python3 train_optimization.py --model GNN3 --n_trials 30 --epochs 20
-
-# Or use built-in optimization mode
-python3 main.py --mode optimize --model_type GNN1
+python main.py --run runs/experiment
+python -m pipeline.verify --data runs/experiment/split --release runs/experiment/release
+python -m pipeline.profile_generation --data runs/experiment/split --release runs/experiment/release
+python -m pipeline.ablate --data runs/experiment/split --out runs/experiment/ablation
+python -m pipeline.audit_legacy
+PYTHONPATH=. python tests/latency.py
 ```
 
-### Streamlit Web App
+Use a new run directory each time. Pass `--csv` to `main.py` for a local file with the same schema and endpoint. The training command curates data, fits the classifiers and generator, evaluates the release and records rejected IDs, splits, versions and checksums. A failed stage exits with a nonzero code and preserves prior work. The final four commands provide optional diagnostics. [Local latency](docs/latency.json) excludes networking, cold starts and concurrent traffic.
+
+Two complete CPU runs in the same environment produced byte-identical release bundles for `433f163b71a7`. Inspect the [report](web/release/report.json), [model metadata](web/release/metadata.json), [checksums](web/release/manifest.json) and [replay record](docs/replay.json).
+
+</details>
+
+<details>
+<summary><strong>Deploy to Vercel or migrate from the original project</strong></summary>
+
+Set the Vercel root to `web/` with the Other preset and `public` output. Deploy the API, snapshot and release together. For a replacement, stage the verified release on a branch, refresh the diagnostics and snapshot, then repeat the data, API and browser checks.
 
 ```bash
-streamlit run app.py
+python -m pipeline.profile_generation --data runs/experiment/split --release web/release > docs/generation.json
+python -m pipeline.site
 ```
 
----
+Review [release and operations](docs/ARCHITECTURE.md#release-and-operations) for rollback, monitoring and controls needed before accepting private workloads.
 
-## Training Pipeline
+The former `main.py --mode` commands, standalone trainers, Optuna and oversampling scripts, pickle loader and Streamlit entry point are retired. [The original code](https://github.com/deepak2233/GNN-Based-HIV-Inhibitor-Prediction/tree/ca19da3f9314e4f3dbfb94af145dd4897b80e4c5) requires its own weights. Original GNNs remain available for ablations. Old splits, plots and cached graphs stay in the repository for provenance. A sparse checkout can exclude `data/split_data/processed`.
 
-### Training Flow Diagram
+</details>
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│                       TRAINING PIPELINE (main.py)                    │
-│                                                                      │
-│  ┌──────────┐     ┌──────────────┐     ┌─────────────────────┐      │
-│  │  Load    │────▶│  Auto-compute│────▶│  Initialize Model   │      │
-│  │  Dataset │     │  pos_weight  │     │  + Adam Optimizer   │      │
-│  └──────────┘     │  from labels │     │  + LR Scheduler     │      │
-│                   └──────────────┘     └──────────┬──────────┘      │
-│                                                    │                 │
-│                   ┌────────────────────────────────┘                 │
-│                   ▼                                                  │
-│  ┌─────────────────────────────────────────┐                        │
-│  │           TRAINING LOOP                  │                        │
-│  │                                          │                        │
-│  │  for epoch in range(max_epochs):         │                        │
-│  │    ┌─────────────────────────────┐       │                        │
-│  │    │  Train one epoch            │       │                        │
-│  │    │  • Forward pass (logits)    │       │                        │
-│  │    │  • BCEWithLogitsLoss        │       │                        │
-│  │    │  • Backward + Adam step     │       │                        │
-│  │    └──────────────┬──────────────┘       │                        │
-│  │                   │                      │                        │
-│  │    ┌──────────────▼──────────────┐       │                        │
-│  │    │  Evaluate on test set       │       │                        │
-│  │    │  • F1, Precision, Recall    │       │                        │
-│  │    │  • AUC-ROC                  │       │                        │
-│  │    │  • Confusion Matrix         │       │                        │
-│  │    └──────────────┬──────────────┘       │                        │
-│  │                   │                      │                        │
-│  │    ┌──────────────▼──────────────┐       │                        │
-│  │    │  ReduceLROnPlateau          │       │                        │
-│  │    │  (halve LR if F1 stalls)    │       │                        │
-│  │    └──────────────┬──────────────┘       │                        │
-│  │                   │                      │                        │
-│  │        ┌──────────▼──────────┐           │                        │
-│  │        │ Best F1 improved?   │           │                        │
-│  │        └──────┬────────┬─────┘           │                        │
-│  │           YES │        │ NO              │                        │
-│  │        ┌──────▼──────┐ │                 │                        │
-│  │        │Save model   │ │ patience -= 1   │                        │
-│  │        │Reset counter│ │                 │                        │
-│  │        └─────────────┘ │                 │                        │
-│  │                        │                 │                        │
-│  │        ┌───────────────▼──────┐          │                        │
-│  │        │ patience exhausted?  │          │                        │
-│  │        │ → EARLY STOP         │          │                        │
-│  │        └──────────────────────┘          │                        │
-│  └──────────────────────────────────────────┘                        │
-│                                                                      │
-│  OUTPUT: outputs/{model_type}/best_model.pth                         │
-│          outputs/{model_type}/confusion_matrix.png                   │
-└──────────────────────────────────────────────────────────────────────┘
-```
+## Project guide
 
-### Class Imbalance Handling
+| Start here | What it covers |
+|---|---|
+| [System architecture](docs/ARCHITECTURE.md) | Data flow, graph representation, calibration, inference and deployment |
+| [Research review](docs/RESEARCH.md) | Papers, design tradeoffs, evidence gaps and next experiments |
+| [Engineering audit](docs/REVIEW.md) | Problems in the original pipeline, corrections and remaining risks |
+| [Engineering brief](docs/BRIEF.md) | Scope, deliverables and acceptance criteria |
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│  IMBALANCE STRATEGY                                          │
-│                                                              │
-│  Dataset: Inactive (96.5%) ████████████████████  vs          │
-│           Active   (3.5%)  █                                 │
-│                                                              │
-│  Solution: BCEWithLogitsLoss with pos_weight                 │
-│                                                              │
-│  Loss = -w_pos · y · log(σ(x)) - (1-y) · log(1 - σ(x))    │
-│                                                              │
-│  w_pos = n_negative / n_positive ≈ 26                        │
-│  (auto-computed from training data, capped at 30)            │
-│                                                              │
-│  Effect: Model pays 26x MORE attention to active compounds   │
-│  → Higher recall (catches more true actives)                 │
-│  → Trades some precision (more false positives, acceptable)  │
-└──────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Streamlit Web App
-
-The app provides 4 tabs:
-
-| Tab | Description |
-|-----|-------------|
-| **Predict** | Single molecule prediction with molecular properties and Lipinski Ro5 check |
-| **Batch Predict** | Upload CSV of SMILES → get predictions for all molecules → download results |
-| **Dataset Analysis** | Real EDA with class distribution, molecular weight & LogP distributions |
-| **Architecture** | Deep dive into GNN1/GNN2/GNN3 architectures and training strategy |
-
-### App Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     STREAMLIT APP (app.py)                    │
-│                                                              │
-│  ┌─────────────┐     ┌──────────────┐     ┌──────────────┐  │
-│  │   Sidebar    │     │   Tab View   │     │   Backend    │  │
-│  │             │     │              │     │              │  │
-│  │ Model Select│────▶│ 🎯 Predict   │     │ load_model() │  │
-│  │ GNN1/2/3   │     │ 📋 Batch     │────▶│ featurize()  │  │
-│  │ Weights Path│     │ 📊 EDA       │     │ predict()    │  │
-│  │ Arch Info   │     │ 🏗️ Blog      │     │ compute_mw() │  │
-│  └─────────────┘     └──────────────┘     └──────────────┘  │
-│                                                              │
-│  Single Prediction Flow:                                     │
-│  SMILES ──▶ RDKit Parse ──▶ featurize_smiles() ──▶ Model    │
-│    │                            │                     │      │
-│    ▼                            ▼                     ▼      │
-│  2D Image              PyG Data Object          Probability  │
-│  + Descriptors         (x, edge_index,          + Label      │
-│  + Lipinski Ro5         edge_attr, batch)       + Progress   │
-└─────────────────────────────────────────────────────────────┘
-```
-
----
-
-## Dataset
-
-### DTP AIDS Antiviral Screen
-
-| Property | Value |
-|----------|-------|
-| **Source** | NIH DTP AIDS Antiviral Screen |
-| **Total Molecules** | 41,127 |
-| **Active (HIV inhibitors)** | 1,512 (3.5%) |
-| **Inactive** | 39,615 (96.5%) |
-| **Train Set** | 32,901 |
-| **Test Set** | 8,238 |
-| **Node Features** | 9 per atom |
-| **Edge Features** | 2 per bond |
-
-### Feature Engineering
-
-| Feature | Type | Description |
-|---------|------|-------------|
-| **Atomic Number** | Node | Element identity (C=6, N=7, O=8, ...) |
-| **Degree** | Node | Number of bonded neighbors |
-| **Formal Charge** | Node | Net electric charge on atom |
-| **Hybridization** | Node | sp, sp2, sp3 orbital configuration |
-| **Is Aromatic** | Node | Part of aromatic ring system |
-| **H Count** | Node | Number of attached hydrogens |
-| **Radical Electrons** | Node | Unpaired electrons |
-| **Is In Ring** | Node | Member of any ring |
-| **Chirality** | Node | 3D stereochemistry tag |
-| **Bond Type** | Edge | Single (1.0), Double (2.0), Triple (3.0), Aromatic (1.5) |
-| **Ring Membership** | Edge | Bond is part of a ring |
-
----
-
-## Results & Metrics
-
-### Performance Summary
-
-| Metric | Description | Target |
-|--------|-------------|--------|
-| **F1 Score** | Harmonic mean of precision & recall | Primary metric |
-| **Recall** | % of true actives found | Maximize (drug discovery) |
-| **Precision** | % of predicted actives that are real | Balance with recall |
-| **AUC-ROC** | Area under ROC curve | Overall discriminative power |
-
-> **Note:** For drug discovery, **high recall** is more important than high precision — it's better to test a few false positives in the lab than to miss a real HIV inhibitor.
-
----
-
-## Optimization Techniques
-
-### Implemented
-
-| Technique | How | Why |
-|-----------|-----|-----|
-| **BatchNorm** | After each GNN layer | Stabilizes training with aggressive TopKPooling |
-| **ReLU Activations** | Between all blocks | Adds non-linearity (was missing → linear stacking) |
-| **Multi-Scale Concat** | `[x1; x2; x3]` | Preserves info better than sum |
-| **ReduceLROnPlateau** | Halve LR on F1 stall | Adaptive learning rate |
-| **Early Stopping** | Patience-based | Prevents overfitting |
-| **Auto pos_weight** | From label ratio | Data-driven imbalance handling |
-| **Adam + Weight Decay** | L2 regularization | Prevents weight explosion |
-| **Reduced Embedding** | 1024 → 256 | Molecules are small; avoids over-parameterization |
-
-### Architecture Innovations
-
-```
-OPTIMIZATION: GINConv (GNN2, GNN3)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Standard GCN: x'_i = Σ (1/√(d_i·d_j)) · x_j · W
-GINConv:      x'_i = MLP((1 + ε) · x_i + Σ x_j)
-
-→ Provably as powerful as Weisfeiler-Leman test
-→ Better structural / topology discrimination
-
-OPTIMIZATION: TransformerConv (GNN2, GNN3)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Standard GNN: Only aggregates 1-hop neighbors
-TransformerConv: Multi-head attention over neighbors
-
-→ Captures long-range dependencies
-→ Learns which distant atoms matter
-
-OPTIMIZATION: Edge-Aware GAT (GNN3)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Standard GAT:    α_ij = softmax(a · [Wx_i || Wx_j])
-Edge-Aware GAT:  α_ij = softmax(a · [Wx_i || Wx_j || We_ij])
-
-→ Bond type influences attention weights
-→ Single bonds weighted differently than aromatic bonds
-```
-
----
-
-## Tech Stack
-
-| Component | Technology |
-|-----------|------------|
-| **Deep Learning** | PyTorch 2.4 |
-| **Graph Neural Networks** | PyTorch Geometric |
-| **Chemistry** | RDKit |
-| **Hyperparameter Tuning** | Optuna |
-| **Web App** | Streamlit |
-| **Visualization** | Matplotlib, Seaborn |
-| **Metrics** | scikit-learn |
-
----
-
-## CLI Reference
-
-```bash
-python3 main.py [OPTIONS]
-
-Options:
-  --mode          {train,test,optimize}   Pipeline mode         [default: train]
-  --model_type    {GNN1,GNN2,GNN3}        Architecture          [default: GNN1]
-  --epochs        INT                     Max training epochs   [default: 100]
-  --batch_size    INT                     Batch size            [default: 128]
-  --lr            FLOAT                   Learning rate         [default: 0.001]
-  --patience      INT                     Early stopping        [default: 15]
-  --embedding_size INT                    Embedding dimension   [default: 256]
-  --train_data    PATH                    Training CSV          [default: data/split_data/HIV_train.csv]
-  --test_data     PATH                    Test CSV              [default: data/split_data/HIV_test.csv]
-  --output_dir    PATH                    Output directory      [default: outputs]
-  --device        {cuda,cpu}              Compute device        [default: auto]
-  --quick_test                            Run on small subset
-```
-
----
-
-## License
-
-This project is for educational and research purposes.
-
-## Acknowledgments
-
-- **Dataset**: NIH DTP AIDS Antiviral Screen
-- **Framework**: PyTorch Geometric Team
-- **Chemistry**: RDKit Community
+For education and research. See [MoleculeNet data attribution](data/README.md) and the [DM Sans license](web/public/font-license.txt).

@@ -7,3 +7,10 @@ __pycache__/
 data/split_data/processed/
 outputs/**/*.pth
 .gemini/
+
+runs/
+.venv/
+.vercel/
+.pytest_cache/
+.ruff_cache/
+node_modules/

@@ -1,0 +1,4 @@
+numpy==2.3.5
+rdkit==2026.9.3
+selfies==2.2.0
+fastapi==0.141.1

@@ -1,18 +1,8 @@
---find-links https://data.pyg.org/whl/torch-2.4.0+cpu.html
-torch==2.4.0
-torch-geometric
-torch-scatter
-torch-sparse
-torch-cluster
-torch-spline-conv
-rdkit-pypi
-deepchem
-cairosvg
-pandas
-seaborn
-pillow
-optuna
-streamlit
-matplotlib
-scikit-learn
-tqdm
+-r web/requirements.txt
+uvicorn==0.52.1
+scipy==1.17.0
+scikit-learn==1.8.0
+torch==2.8.0
+torch-geometric==2.8.1
+pytest==9.2.0
+httpx==0.28.1
