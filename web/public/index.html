@@ -38,7 +38,7 @@
       <div class="title">
         <div>
           <div class="overline"><b></b> DTP AIDS ANTIVIRAL SCREEN</div>
-          <h1 id="heading">Molecule screening</h1>
+          <h1 id="heading">HIV inhibitor prediction</h1>
         </div>
         <div class="status">
           <span id="status">Loading release</span><span class="sep"></span>Research use only
@@ -49,7 +49,7 @@
       <section id="predict">
         <form class="entry panel" id="single">
           <div class="flex">
-            <label for="smi">SMILES input</label>
+            <label for="smi">Molecule SMILES</label>
             <div id="examples"><span>Try an example</span></div>
           </div>
           <div class="inputline">
@@ -72,10 +72,21 @@
                 <i data-icon="close"></i>
               </button>
             </div>
-            <button class="primary" id="analyze">Analyze molecule <i data-icon="right"></i></button>
+            <button class="primary" id="analyze">Predict HIV inhibition <i data-icon="right"></i></button>
           </div>
         </form>
         <div id="result" hidden>
+          <div id="verdict" class="verdict" aria-live="polite">
+            <div class="verdict-copy">
+              <div class="verdict-caption">HIV inhibitor classification</div>
+              <h2 id="verdict-label"></h2>
+              <p id="verdict-detail"></p>
+            </div>
+            <div class="verdict-meta">
+              <span id="verdict-model"></span>
+              <span>Historical screen estimate · Research only</span>
+            </div>
+          </div>
           <div class="columns">
             <div id="viewer">
               <div class="canvas-wrap">
@@ -120,7 +131,7 @@
           <div class="note">
             <i data-icon="info"></i
             ><span
-              >Scores refer to the historical screen. A low score cannot rule out activity. The 3D view
+              >Predictions refer to the historical screen. Experimental activity requires confirmation. The 3D view
               shows one computed conformer.</span
             ><a href="#benchmark">View test results <i data-icon="right"></i></a>
           </div>

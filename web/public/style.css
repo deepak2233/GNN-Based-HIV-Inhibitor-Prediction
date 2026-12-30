@@ -512,6 +512,75 @@ canvas:active {
   background: var(--mark);
   flex-shrink: 0;
 }
+/* The screening verdict comes before the visualizer on all screen sizes. */
+.verdict {
+  --verdict-accent: #506b80;
+  --verdict-bg: #f0f5f8;
+  margin-top: 16px;
+  padding: 16px 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  background: var(--verdict-bg);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--verdict-accent);
+  border-radius: 13px;
+}
+.verdict[data-kind="positive"],
+.comparison-decision[data-kind="positive"] {
+  --verdict-accent: #006b57;
+  --verdict-bg: #e7f7ef;
+}
+.verdict[data-kind="uncertain"],
+.comparison-decision[data-kind="uncertain"] {
+  --verdict-accent: #86510f;
+  --verdict-bg: #fcf0d7;
+}
+.verdict-caption {
+  color: var(--verdict-accent);
+  font-size: 12px;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+#verdict-label {
+  font-size: clamp(20px, 2.1vw, 29px);
+  margin-top: 2px;
+  color: #132c39;
+  line-height: 1.2;
+}
+#verdict-detail {
+  margin: 5px 0 0;
+  font-size: 13px;
+  color: #425969;
+}
+.verdict-meta {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: #425969;
+}
+#verdict-model {
+  font-weight: 700;
+  color: var(--verdict-accent);
+}
+.comparison-decision {
+  --verdict-accent: #506b80;
+  --verdict-bg: #f0f5f8;
+  background: var(--verdict-bg);
+  color: var(--verdict-accent);
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 680;
+}
+@media (max-width: 780px) {
+  .verdict {
+    padding: 15px;
+  }
+}
 .score {
   padding: 24px 27px;
   display: flex;

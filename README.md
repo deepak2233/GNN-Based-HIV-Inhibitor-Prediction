@@ -22,7 +22,7 @@
 
 ## Explore the workspace
 
-Open [Predict](https://molgraph-screen.vercel.app/#predict) and choose **Caffeine**. Drag the molecule to rotate the computed conformer, switch to **2D** to inspect bonds, then compare the two scores against their respective thresholds.
+Open [Predict](https://molgraph-screen.vercel.app/#predict). Enter a SMILES string and select **Predict HIV inhibition**, or choose **Caffeine** as a working example. The verdict above the visualization states **Predicted HIV inhibitor**, **Predicted non-inhibitor**, or **Inconclusive**. Drag the molecule to rotate the computed conformer, switch to **2D** to inspect bonds, and compare the model scores and thresholds. Inconclusive means the input falls outside the model coverage. Each prediction estimates the historical screening label and requires independent experimental confirmation.
 
 <table>
   <tr>

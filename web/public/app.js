@@ -4,7 +4,7 @@ import { benchmark } from "./benchmark.js";
 const $ = (id) => document.getElementById(id),
   text = (id, s) => ($(id).textContent = s);
 const names = {
-  predict: "Molecule screening",
+  predict: "HIV inhibitor prediction",
   generate: "Structure generator",
   batch: "Batch screening",
   benchmark: "Model benchmark",
@@ -94,19 +94,25 @@ async function run(form, payload, callback) {
     }
   }
 }
-function badge(s) {
-  const value =
-    s.call === null
-      ? ["", "Outside coverage"]
-      : s.call
-        ? ["high", "Above threshold"]
-        : ["low", "Below threshold"];
-  return `<span class="tag ${value[0]}">${value[1]}</span>`;
+function decision(s, abstained = false) {
+  if (abstained || typeof s?.call !== "boolean")
+    return { kind: "uncertain", label: "Inconclusive", short: "Inconclusive", detail: "Outside model coverage. No binary prediction is assigned." };
+  return s.call
+    ? { kind: "positive", label: "Predicted HIV inhibitor", short: "Predicted inhibitor", detail: "Screen-positive prediction (CA or CM)." }
+    : { kind: "negative", label: "Predicted non-inhibitor", short: "Predicted non-inhibitor", detail: "Screen-negative prediction (CI). A negative prediction can miss activity." };
+}
+function renderVerdict(row, primary) {
+  const d = decision(row.scores[primary], row.abstained);
+  const box = $("verdict");
+  box.dataset.kind = d.kind;
+  text("verdict-label", d.label);
+  text("verdict-detail", d.detail);
+  text("verdict-model", model[primary] + " · Primary model");
 }
 function result(row) {
   if (row.error) {
     $("result").hidden = true;
-    error(messages[row.error] || "Unsupported structure");
+    error("No prediction. " + (messages[row.error] || "Unsupported structure"));
     return;
   }
   $("result").hidden = false;
@@ -119,6 +125,8 @@ function result(row) {
     v = u === "morgan" ? "graph" : "morgan",
     a = row.scores[u],
     b = row.scores[v];
+  renderVerdict(row, u);
+  const comparison = decision(b, row.abstained);
   view(name || "Custom molecule", s);
   const note = row.training_match
     ? "Exact training match"
@@ -126,14 +134,15 @@ function result(row) {
       ? "Low similarity. No class assigned."
       : "Nearest reference similarity";
   $("score").innerHTML = `
-  <div class="row"><h2>Activity score</h2>${badge(a)}</div>
+  <div class="row"><h2>HIV screening score</h2><span class="tag">Primary model</span></div>
   <div><strong class="num">${(100 * a.score).toFixed(2)}<small>%</small></strong>
-  <div class="sub">${model[u]} · Primary model</div>
+  <div class="sub">${model[u]} · Activity score</div>
   <div class="bar"><span style="width:${pct(a.score)}"></span><b style="left:${pct(a.threshold)}"></b></div>
   <div class="labels"><span>0%</span><b>Decision threshold ${pct(a.threshold)}</b><span>100%</span></div></div>
   <div class="compare">
     <div class="row"><span class="label"><i class="dot" style="--mark:#6375cf"></i> ${model[v]}</span><strong>${pct(b.score)}</strong></div>
     <div class="row sub"><span>Comparison threshold</span><span>${pct(b.threshold)}</span></div>
+    <div class="comparison-decision" data-kind="${comparison.kind}">${comparison.short}</div>
   </div>
   <div class="support" title="Maximum Morgan Tanimoto similarity to a fixed sample of ${state.reference_size} training structures. The bottom 5% of validation similarities define the cutoff."><span class="label">${icon("info")}${note}</span><b>${row.training_match ? "In sample" : row.similarity.toFixed(3)}</b></div>`;
   const stats = [
@@ -318,11 +327,7 @@ $("multi").onsubmit = (e) => {
             r.smiles,
             pct(r.scores.morgan.score),
             pct(r.scores.graph.score),
-            r.abstained
-              ? "Abstained"
-              : r.scores[data.primary].call
-                ? "Above threshold"
-                : "Below threshold",
+            decision(r.scores[data.primary], r.abstained).short,
             r.training_match ? "Yes" : "No",
             r.similarity.toFixed(3),
           ],

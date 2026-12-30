@@ -46,6 +46,12 @@ def check(page, width, screenshots=False):
     release = page.locator("#version").inner_text().removeprefix("Release ")
     expect(page.locator("#compound")).to_have_text("Caffeine")
     expect(page.locator("canvas")).to_be_visible()
+    expect(page.locator("#verdict-label")).to_have_text("Predicted non-inhibitor")
+    expect(page.locator("#verdict")).to_have_attribute("data-kind", "negative")
+    expect(page.locator(".comparison-decision")).to_have_text("Predicted non-inhibitor")
+    assert (
+        page.locator("#verdict").bounding_box()["y"] < page.locator("#viewer").bounding_box()["y"]
+    )
     caffeine = [page.locator(s).inner_text() for s in ("#score .num", "#score .compare strong")]
     if screenshots:
         capture(page, "predict", page.locator("#predict .note"))
@@ -63,7 +69,51 @@ def check(page, width, screenshots=False):
     page.locator("#analyze").click()
     expect(page.locator("#smi")).to_have_value("CCO")
     expect(page.locator("#score")).to_contain_text("threshold")
+    expect(page.locator("#verdict-label")).to_have_text("Predicted non-inhibitor")
     expect(page.locator("#alert")).to_be_hidden()
+
+    # Exercise the positive and uncertain UI states even when the real example
+    # is negative. The mock modifies only the local response, never the model.
+    def override(route, uncertain):
+        original = route.fetch()
+        data = original.json()
+        row = data["rows"][0]
+        primary = row["scores"][data["primary"]]
+        primary["score"] = 0.9
+        primary["call"] = True
+        row["abstained"] = uncertain
+        if uncertain:
+            for score in row["scores"].values():
+                score["call"] = None
+        route.fulfill(response=original, json=data)
+
+    def mock_handler(uncertain):
+        def handler(route):
+            override(route, uncertain)
+
+        return handler
+
+    for uncertain, label, kind in [
+        (False, "Predicted HIV inhibitor", "positive"),
+        (True, "Inconclusive", "uncertain"),
+    ]:
+        handler = mock_handler(uncertain)
+        page.route("**/api/lab", handler)
+        page.locator("#smi").fill("CCO")
+        page.locator("#analyze").click()
+        expect(page.locator("#verdict-label")).to_have_text(label)
+        expect(page.locator("#verdict")).to_have_attribute("data-kind", kind)
+        if uncertain:
+            expect(page.locator("#verdict-detail")).to_contain_text("No binary prediction")
+            expect(page.locator(".comparison-decision")).to_have_text("Inconclusive")
+        else:
+            expect(page.locator(".comparison-decision")).to_have_text("Predicted non-inhibitor")
+        assert page.evaluate("document.body.scrollWidth<=innerWidth")
+        page.unroute("**/api/lab", handler)
+
+    page.locator("#smi").fill("CCO")
+    page.locator("#analyze").click()
+    expect(page.locator("#verdict-label")).to_have_text("Predicted non-inhibitor")
 
     page.locator('nav a[href="#generate"]').click()
     page.locator("#sample button").click()
@@ -109,6 +159,8 @@ def check(page, width, screenshots=False):
     for column in ("Morgan score", "GNN score"):
         assert batch[1][column] == batch[4][column] != ""
         assert batch[2][column] == batch[3][column] == ""
+    assert batch[0]["Primary decision"] == "Predicted non-inhibitor"
+    assert batch[1]["Primary decision"] == batch[4]["Primary decision"]
     assert "Mixtures" in batch[2]["Primary decision"]
     assert batch[3]["Primary decision"] == "Invalid SMILES"
     upload.set_input_files(
