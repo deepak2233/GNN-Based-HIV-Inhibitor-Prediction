@@ -77,7 +77,7 @@ flowchart TD
     C -->|Invalid| I["Row-level reason"]
     C -->|Supported| F["Morgan and graph scores"]
     F --> D["Calibration and similarity check"]
-    D -->|Outside coverage| U["Abstain"]
+    D -->|Outside coverage| U["Tentative threshold estimate; supported call null"]
     D -->|Within coverage| S["Threshold decisions"]
     Q --> R["Return results and release ID"]
     I --> R
@@ -93,7 +93,7 @@ Use `GET /api/lab` for readiness. A successful response names the release and pr
 {"op":"predict","smiles":["CCO","CC.O","OCC"]}
 ```
 
-The prediction response preserves zero-based input order, returns either a reason or the canonical SMILES, training match, similarity, abstention flag, scores and thresholds. A single valid input also returns descriptors, a structure diagram and optional 3D coordinates. Geometry is bounded by atom count, attempts and time, with a 2D fallback. The browser processes CSV columns locally and submits only the structures.
+The prediction response preserves zero-based input order, returns either a reason or the canonical SMILES, training match, similarity, similarity_threshold, abstention flag, scores and thresholds. Each trained model's `model_call` is the boolean threshold estimate (`score >= threshold`) for every valid input. The existing `call` is a coverage-gated boolean or null when `abstained` is true. Use `call` for supported decisions; `model_call` is a tentative estimate outside coverage. The additional fields are backward-compatible and do not change calibration, weights or benchmarks. A single valid input also returns descriptors, a structure diagram and optional 3D coordinates. Geometry is bounded by atom count, attempts and time, with a 2D fallback. The browser processes CSV columns locally and submits only the structures.
 
 ```json
 {"op":"generate","seed":42}
@@ -106,11 +106,11 @@ Generation accepts an integer seed from 0 through 2,147,483,647. It attempts 12 
 | Invalid JSON, content type or schema | HTTP 400, 415 or 422 |
 | Payload over 24 KiB, more than 32 rows | HTTP 413 or 422 |
 | Invalid structure in a valid request | HTTP 200 with per-row reason and no prediction for that row |
-| Outside reference coverage | Numeric scores retained for inspection, class decisions set to null |
+| Outside reference coverage | Numeric scores and tentative model_call returned; coverage-gated call remains null |
 | Four active requests in one process | Excess requests receive HTTP 429. Bound retries with jitter. |
 | Missing files, incompatible chemistry, nonfinite parameters or failed self-check | HTTP 503. Avoid retry loops and check release integrity. |
 
-The coverage heuristic uses maximum chiral Morgan Tanimoto similarity to a fixed uniform sample of 2,048 training structures. A value below the fifth validation percentile, 0.22376, suppresses both decisions unless there is an exact training match. Exact identity is checked against 128-bit prefixes of SHA-256 over canonical training strings. These hashes are not a privacy mechanism. Similarity to a sample underestimates or equals similarity to the entire set. This heuristic cannot guarantee statistical coverage.
+The coverage heuristic uses maximum chiral Morgan Tanimoto similarity to a fixed uniform sample of 2,048 training structures. A value below the fifth validation percentile, 0.22376, suppresses both supported decisions unless there is an exact training match. It does not suppress the raw threshold estimates, which are explicitly tentative outside coverage. Exact identity is checked against 128-bit prefixes of SHA-256 over canonical training strings. These hashes are not a privacy mechanism. Similarity to a sample underestimates or equals similarity to the entire set. This heuristic cannot guarantee statistical coverage.
 
 ## Release and operations
 

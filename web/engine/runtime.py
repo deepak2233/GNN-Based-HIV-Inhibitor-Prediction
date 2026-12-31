@@ -159,16 +159,21 @@ class Engine:
             p = float(sigmoid(cfg["slope"] * logit + cfg["offset"]))
             if not np.isfinite(p):
                 raise ArithmeticError("invalid prediction")
+            # Always expose the trained model's threshold estimate. Preserve
+            # the coverage-gated call for consumers requiring supported decisions.
+            model_call = bool(p >= cfg["threshold"])
             scores[name] = dict(
                 score=p,
                 threshold=cfg["threshold"],
-                call=None if weak else bool(p >= cfg["threshold"]),
+                model_call=model_call,
+                call=None if weak else model_call,
             )
         return dict(
             smiles=key,
             scores=scores,
             training_match=seen,
             similarity=sim,
+            similarity_threshold=self.meta["min_similarity"],
             abstained=weak,
         )
 

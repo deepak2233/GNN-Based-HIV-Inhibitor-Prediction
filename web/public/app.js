@@ -95,8 +95,20 @@ async function run(form, payload, callback) {
   }
 }
 function decision(s, abstained = false) {
-  if (abstained || typeof s?.call !== "boolean")
-    return { kind: "uncertain", label: "Inconclusive", short: "Inconclusive", detail: "Outside model coverage. No binary prediction is assigned." };
+  if (abstained) {
+    // Only display an explicit threshold estimate supplied by the inference
+    // engine. Legacy responses without model_call retain their abstention.
+    if (typeof s?.model_call !== "boolean")
+      return { kind: "uncertain", label: "Inconclusive", short: "Inconclusive", detail: "Outside model coverage. No supported classification." };
+    return {
+      kind: "uncertain",
+      label: s.model_call ? "Tentative: predicted HIV inhibitor" : "Tentative: predicted non-inhibitor",
+      short: s.model_call ? "Tentative inhibitor" : "Tentative non-inhibitor",
+      detail: "Outside model coverage. The trained model returned an estimate, but its reliability is unverified here. No supported classification; experimental activity is unknown.",
+    };
+  }
+  if (typeof s?.call !== "boolean")
+    return { kind: "uncertain", label: "Inconclusive", short: "Inconclusive", detail: "No supported classification was returned." };
   return s.call
     ? { kind: "positive", label: "Predicted HIV inhibitor", short: "Predicted inhibitor", detail: "Screen-positive prediction (CA or CM)." }
     : { kind: "negative", label: "Predicted non-inhibitor", short: "Predicted non-inhibitor", detail: "Screen-negative prediction (CI). A negative prediction can miss activity." };
@@ -131,8 +143,8 @@ function result(row) {
   const note = row.training_match
     ? "Exact training match"
     : row.abstained
-      ? "Low similarity. No class assigned."
-      : "Nearest reference similarity";
+      ? "Outside coverage · tentative estimate only"
+      : "Unseen · within reference coverage";
   $("score").innerHTML = `
   <div class="row"><h2>HIV screening score</h2><span class="tag">Primary model</span></div>
   <div><strong class="num">${(100 * a.score).toFixed(2)}<small>%</small></strong>
@@ -144,7 +156,8 @@ function result(row) {
     <div class="row sub"><span>Comparison threshold</span><span>${pct(b.threshold)}</span></div>
     <div class="comparison-decision" data-kind="${comparison.kind}">${comparison.short}</div>
   </div>
-  <div class="support" title="Maximum Morgan Tanimoto similarity to a fixed sample of ${state.reference_size} training structures. The bottom 5% of validation similarities define the cutoff."><span class="label">${icon("info")}${note}</span><b>${row.training_match ? "In sample" : row.similarity.toFixed(3)}</b></div>`;
+  <div class="support" title="Maximum Morgan Tanimoto similarity to a fixed sample of ${state.reference_size} training structures. The bottom 5% of validation similarities define the cutoff."><span class="label">${icon("info")}${note}</span><b>${row.similarity.toFixed(3)} / ${(row.similarity_threshold ?? state.min_similarity).toFixed(3)}</b></div>
+  <p class="sub">Reference similarity / coverage cutoff. Similarity is not prediction confidence.</p>`;
   const stats = [
     ["Molecular weight", s.mass, "Da"],
     ["Crippen logP", s.logp, ""],
@@ -316,24 +329,30 @@ $("multi").onsubmit = (e) => {
       "Morgan score",
       "GNN score",
       "Primary decision",
+      "Model estimate",
+      "Coverage",
       "Training match",
       "Reference similarity",
+      "Coverage cutoff",
     ];
     const values = data.rows.map((r, i) =>
       r.error
-        ? [i + 1, "", "", "", messages[r.error] || r.error, "", ""]
+        ? [i + 1, "", "", "", messages[r.error] || r.error, "", "", "", "", ""]
         : [
             i + 1,
             r.smiles,
             pct(r.scores.morgan.score),
             pct(r.scores.graph.score),
+            r.abstained ? "Inconclusive" : decision(r.scores[data.primary]).short,
             decision(r.scores[data.primary], r.abstained).short,
+            r.abstained ? "Outside coverage" : (r.training_match ? "Training match" : "Within reference"),
             r.training_match ? "Yes" : "No",
             r.similarity.toFixed(3),
+            (r.similarity_threshold ?? state.min_similarity).toFixed(3),
           ],
     );
     $("batch-results").innerHTML =
-      `<div class="controls"><h3>${values.length} rows · ${data.rows.filter((r) => r.error).length} errors</h3><button class="outline">Export CSV</button></div><div class="panel table"><table></table></div>`;
+      `<div class="controls"><h3>${values.length} rows · ${data.rows.filter((r) => r.error).length} errors · ${data.rows.filter((r) => r.abstained).length} outside coverage</h3><button class="outline">Export CSV</button></div><div class="panel table"><table></table></div>`;
     const table = $("batch-results").querySelector("table");
     for (const row of [heads, ...values]) {
       const tr = table.insertRow();
