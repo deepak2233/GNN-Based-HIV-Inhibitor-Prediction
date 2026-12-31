@@ -80,6 +80,7 @@ def check(page, width, screenshots=False):
         row = data["rows"][0]
         primary = row["scores"][data["primary"]]
         primary["score"] = 0.9
+        primary["model_call"] = True
         primary["call"] = True
         row["abstained"] = uncertain
         if uncertain:
@@ -95,7 +96,7 @@ def check(page, width, screenshots=False):
 
     for uncertain, label, kind in [
         (False, "Predicted HIV inhibitor", "positive"),
-        (True, "Inconclusive", "uncertain"),
+        (True, "Tentative: predicted HIV inhibitor", "uncertain"),
     ]:
         handler = mock_handler(uncertain)
         page.route("**/api/lab", handler)
@@ -104,8 +105,8 @@ def check(page, width, screenshots=False):
         expect(page.locator("#verdict-label")).to_have_text(label)
         expect(page.locator("#verdict")).to_have_attribute("data-kind", kind)
         if uncertain:
-            expect(page.locator("#verdict-detail")).to_contain_text("No binary prediction")
-            expect(page.locator(".comparison-decision")).to_have_text("Inconclusive")
+            expect(page.locator("#verdict-detail")).to_contain_text("No supported classification")
+            expect(page.locator(".comparison-decision")).to_have_text("Tentative non-inhibitor")
         else:
             expect(page.locator(".comparison-decision")).to_have_text("Predicted non-inhibitor")
         assert page.evaluate("document.body.scrollWidth<=innerWidth")
@@ -114,6 +115,17 @@ def check(page, width, screenshots=False):
     page.locator("#smi").fill("CCO")
     page.locator("#analyze").click()
     expect(page.locator("#verdict-label")).to_have_text("Predicted non-inhibitor")
+
+    # Real bundled-model prediction on the user-reported unseen input.
+    unseen = "C[C@@H]1CCO[C@@H]2N1C(=O)C3=C(C(=O)C(=CN3C2)C(=O)NCC4=C(C=C(C=C4)F)F)O"
+    page.locator("#smi").fill(unseen)
+    page.locator("#analyze").click()
+    expect(page.locator("#verdict-label")).to_have_text("Tentative: predicted non-inhibitor")
+    expect(page.locator("#verdict")).to_have_attribute("data-kind", "uncertain")
+    expect(page.locator("#verdict-detail")).to_contain_text("Outside model coverage")
+    expect(page.locator("#score")).to_contain_text("0.214 / 0.224")
+    expect(page.locator(".comparison-decision")).to_have_text("Tentative non-inhibitor")
+    assert page.evaluate("document.body.scrollWidth<=innerWidth")
 
     page.locator('nav a[href="#generate"]').click()
     page.locator("#sample button").click()
@@ -163,6 +175,16 @@ def check(page, width, screenshots=False):
     assert batch[1]["Primary decision"] == batch[4]["Primary decision"]
     assert "Mixtures" in batch[2]["Primary decision"]
     assert batch[3]["Primary decision"] == "Invalid SMILES"
+    page.locator("#lines").fill(unseen + "\nCCO")
+    page.locator("#multi .primary").click()
+    expect(page.locator("#batch-results")).to_contain_text("1 outside coverage")
+    with page.expect_download() as dl:
+        page.locator("#batch-results button").click()
+    unseen_batch = rows_from(dl.value)
+    assert unseen_batch[0]["Primary decision"] == "Inconclusive"
+    assert unseen_batch[0]["Model estimate"] == "Tentative non-inhibitor"
+    assert unseen_batch[0]["Coverage"] == "Outside coverage"
+    assert unseen_batch[1]["Primary decision"] == "Predicted non-inhibitor"
     upload.set_input_files(
         {"name": "duplicate.csv", "mimeType": "text/csv", "buffer": b"smiles,smiles\nOCC,CCO\n"}
     )

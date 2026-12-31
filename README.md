@@ -22,7 +22,7 @@
 
 ## Explore the workspace
 
-Open [Predict](https://molgraph-screen.vercel.app/#predict). Enter a SMILES string and select **Predict HIV inhibition**, or choose **Caffeine** as a working example. The verdict above the visualization states **Predicted HIV inhibitor**, **Predicted non-inhibitor**, or **Inconclusive**. Drag the molecule to rotate the computed conformer, switch to **2D** to inspect bonds, and compare the model scores and thresholds. Inconclusive means the input falls outside the model coverage. Each prediction estimates the historical screening label and requires independent experimental confirmation.
+Open [Predict](https://molgraph-screen.vercel.app/#predict). Enter a SMILES string and select **Predict HIV inhibition**, or choose **Caffeine** as a working example. The verdict above the visualization states **Predicted HIV inhibitor**, **Predicted non-inhibitor**, or a **Tentative** prediction outside reference coverage. Drag the molecule to rotate the computed conformer, switch to **2D** to inspect bonds, and compare the model scores and thresholds. Valid unseen inputs receive estimates from both frozen trained models. Outside reference coverage, an amber tentative prediction is shown; the supported decision remains inconclusive and reliability is unverified. Invalid/unsupported structures still return errors. Each prediction estimates the historical screening label and requires independent experimental confirmation.
 
 <table>
   <tr>
@@ -79,7 +79,7 @@ The [raw CSV](data/raw_data/HIV_data.csv) contains 41,127 records and 1,443 posi
 | Calibration | 3,168 | 106 | 1,755 | Fit score transforms |
 | Test | 3,948 | 108 | 1,682 | Evaluate the frozen release |
 
-At the primary cutoff of 0.21269, the model found 30 positives and produced 32 false alarms. The service withholds decisions on 200 low-similarity structures, including three positives. It identifies exact training matches separately.
+At the primary cutoff of 0.21269, the model found 30 positives and produced 32 false alarms. The coverage gate withholds supported decisions on 200 low-similarity structures, including three positives. Their raw model threshold estimates are exposed separately and are not validated class decisions. It identifies exact training matches separately.
 
 | Evaluation | True positives | False positives | False negatives | True negatives |
 |---|---:|---:|---:|---:|
